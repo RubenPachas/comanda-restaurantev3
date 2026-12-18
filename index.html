@@ -25,7 +25,14 @@
     // pega aquí tu objeto firebaseConfig real de Firebase Console.
     // En esta vista previa funciona en modo local (localStorage) sin configuración.
     // =========================================================================
-    const CUSTOM_FIREBASE_CONFIG = null;
+    const CUSTOM_FIREBASE_CONFIG = {
+  apiKey: "TU_API_KEY",
+  authDomain: "TU_PROYECTO.firebaseapp.com",
+  projectId: "TU_PROYECTO",
+  storageBucket: "TU_PROYECTO.firebasestorage.app",
+  messagingSenderId: "TU_SENDER_ID",
+  appId: "TU_APP_ID"
+};
 
     const DEFAULT_MENU = [
       { id: 'm1', name: 'Arroz Chaufa de Pollo', price: 18, category: 'Criolla' },
@@ -49,7 +56,7 @@
       takeawayCustomer: '',
       takeawayCounter: 1,
       selectedTable: 'Mesa 1',
-      tables: ['Mesa 1', 'Mesa 2', 'Mesa 3', 'Mesa 4', 'Mesa 5', 'Mesa 6', 'Mesa 7', 'Mesa 8'],
+      tables: ['Mesa 1', 'Mesa 2', 'Mesa 3', 'Mesa 4', 'Mesa 5', 'Mesa 6', 'Mesa 7', 'Mesa 8', 'Mesa 9', 'Mesa 10', 'Mesa 11', 'Mesa 12'],
       selectedCategory: 'Todos',
       kitchenFilter: 'all', // 'all' | 'pendiente' | 'preparando' | 'listo'
       waiterTab: 'pos', // 'pos' | 'active' | 'billing'
