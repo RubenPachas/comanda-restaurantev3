@@ -5,26 +5,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ComandaPro KDS — LAOCASION</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <style>
-    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
-    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
-    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    body {
+      background-color: #0b1120;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
+<body class="min-h-screen">
   <div id="app"></div>
 
-  <!-- Contenedor de notificaciones flotantes (Toast) -->
-  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      query,
+      orderBy
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  <script>
-    // =========================================================================
-    // CONFIGURACIÓN OPCIONAL DE FIREBASE (GitHub Pages / Nube)
-    // Si deseas sincronizar entre varios celulares y tablets en tiempo real,
-    // pega aquí tu objeto firebaseConfig real de Firebase Console.
-    // En esta vista previa funciona en modo local (localStorage) sin configuración.
-    // =========================================================================
+    // Credenciales reales de Firebase v10 — comandapro-restaurante
     const CUSTOM_FIREBASE_CONFIG = {
       apiKey: "AIzaSyCwj-e29n2n5s395hRYWczq8KNS12R5YH0",
       authDomain: "comandapro-restaurante.firebaseapp.com",
@@ -35,907 +47,681 @@
     };
 
     const DEFAULT_MENU = [
-      { id: 'm1', name: 'Arroz Chaufa de Pollo', price: 18, category: 'Criolla' },
-      { id: 'm2', name: 'Lomo Saltado', price: 28, category: 'Criolla' },
-      { id: 'm3', name: 'Pollo a la Brasa 1/4', price: 22, category: 'Brasas' },
-      { id: 'm4', name: 'Tallarín Saltado', price: 20, category: 'Criolla' },
-      { id: 'm5', name: 'Ceviche Clásico', price: 25, category: 'Entradas' },
-      { id: 'm6', name: 'Tequeños de Queso', price: 14, category: 'Entradas' },
-      { id: 'm7', name: 'Chicha Morada 1L', price: 8, category: 'Bebidas' },
-      { id: 'm8', name: 'Inca Kola 1.5L', price: 9, category: 'Bebidas' }
+      { id: "m1", name: "Lomo Saltado", price: 28.00, category: "Fondos" },
+      { id: "m2", name: "Arroz con Pollo", price: 20.00, category: "Fondos" },
+      { id: "m3", name: "Tallarín Saltado", price: 22.00, category: "Fondos" },
+      { id: "m4", name: "Ceviche Clásico", price: 30.00, category: "Entradas" },
+      { id: "m5", name: "Chaufa de Pollo", price: 19.00, category: "Fondos" },
+      { id: "m6", name: "Pollo a la Plancha", price: 21.00, category: "Fondos" },
+      { id: "m7", name: "Inca Kola 500ml", price: 5.00, category: "Bebidas" },
+      { id: "m8", name: "Chicha Morada Jarra", price: 14.00, category: "Bebidas" }
     ];
 
     const state = {
-      restaurantName: 'LAOCASION',
-      roomCode: 'LAOCASION',
-      role: 'waiter', // 'waiter' | 'kitchen'
-      staffName: 'Ruben',
-      staffList: ['Ruben', 'Jhoan'],
-      soundEnabled: true,
-      orderType: 'mesa', // 'mesa' | 'llevar'
-      takeawayCustomer: '',
-      takeawayCounter: 1,
-      selectedTable: 'Mesa 1',
-      tables: ['Mesa 1', 'Mesa 2', 'Mesa 3', 'Mesa 4', 'Mesa 5', 'Mesa 6', 'Mesa 7', 'Mesa 8', 'Mesa 9', 'Mesa 10', 'Mesa 11', 'Mesa 12'],
-      selectedCategory: 'Todos',
-      kitchenFilter: 'all', // 'all' | 'pendiente' | 'preparando' | 'listo'
-      waiterTab: 'pos', // 'pos' | 'active' | 'billing'
-      cart: [], // { id, name, price, qty, note, takeaway, isNew }
-      editingOrderId: null,
-      addingToOrderId: null,
-      menuItems: [...DEFAULT_MENU],
+      roomCode: localStorage.getItem("laocasion_room") || "LAOCASION",
+      role: localStorage.getItem("laocasion_role") || "waiter", // 'waiter' | 'kitchen'
+      staffName: localStorage.getItem("laocasion_staff") || "Ruben",
+      isAuthenticated: false,
+      isCloudEnabled: false,
+      cloudError: "",
+      tables: [
+        "Mesa 1", "Mesa 2", "Mesa 3", "Mesa 4", "Mesa 5", "Mesa 6",
+        "Mesa 7", "Mesa 8", "Mesa 9", "Mesa 10", "Mesa 11", "Mesa 12"
+      ],
+      selectedTable: "Mesa 1",
+      orderType: "En Mesa", // 'En Mesa' | 'Para Llevar'
+      takeawayClient: "",
+      cart: [],
       orders: [],
-      expenses: [],
-      showLoginModal: true,
-      adminModalOpen: false,
-      adminTab: 'menu', // 'menu' | 'wallet' | 'history'
-      roomSettings: {
-        waiterPin: '1111',
-        kitchenPin: '2222',
-        orderCounter: 100,
-        walletPhone: '999 888 777',
-        walletHolder: 'LAOCASION'
-      }
+      menu: DEFAULT_MENU,
+      activeTab: "comanda", // 'comanda' | 'activos' | 'cocina' | 'config'
+      editingOrderId: null,
+      addingToOrderId: null
     };
 
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toast-container');
-      const colors = {
-        success: 'bg-emerald-600 text-white border-emerald-400/40',
-        error: 'bg-rose-600 text-white border-rose-400/40',
-        info: 'bg-slate-800 text-slate-100 border-slate-600'
-      };
-      const el = document.createElement('div');
-      el.className = `px-4 py-2.5 rounded-xl border shadow-lg text-sm font-semibold ${colors[type] || colors.info}`;
-      el.textContent = message;
-      container.appendChild(el);
-      setTimeout(() => el.remove(), 3200);
+    let db = null;
+    let auth = null;
+    let unsubscribeOrders = null;
+
+    const appEl = document.getElementById("app");
+
+    function storageKey() {
+      return `laocasion_orders_${state.roomCode}`;
     }
 
-    function playChime() {
-      if (!state.soundEnabled) return;
+    function loadLocalOrders() {
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(740, ctx.currentTime);
-        gain.gain.setValueAtTime(0.08, ctx.currentTime);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.18);
-      } catch (_) {}
-    }
-
-    function localKey(suffix) {
-      return `comandapro_preview_${state.roomCode}_${suffix}`;
-    }
-
-    function saveLocalState() {
-      try {
-        localStorage.setItem(localKey('orders'), JSON.stringify(state.orders));
-        localStorage.setItem(localKey('menu'), JSON.stringify(state.menuItems));
-        localStorage.setItem(localKey('expenses'), JSON.stringify(state.expenses));
-        localStorage.setItem(localKey('settings'), JSON.stringify(state.roomSettings));
-        localStorage.setItem(localKey('takeawayCounter'), String(state.takeawayCounter));
-      } catch (_) {}
-    }
-
-    function loadLocalState() {
-      try {
-        const orders = JSON.parse(localStorage.getItem(localKey('orders')) || 'null');
-        const menu = JSON.parse(localStorage.getItem(localKey('menu')) || 'null');
-        const expenses = JSON.parse(localStorage.getItem(localKey('expenses')) || 'null');
-        const settings = JSON.parse(localStorage.getItem(localKey('settings')) || 'null');
-        const tCounter = Number(localStorage.getItem(localKey('takeawayCounter')) || '1');
-
-        state.orders = Array.isArray(orders) ? orders : [];
-        state.menuItems = Array.isArray(menu) && menu.length ? menu : [...DEFAULT_MENU];
-        state.expenses = Array.isArray(expenses) ? expenses : [];
-        if (settings && typeof settings === 'object') {
-          state.roomSettings = { ...state.roomSettings, ...settings };
-        }
-        state.takeawayCounter = Number.isFinite(tCounter) && tCounter > 0 ? tCounter : 1;
-      } catch (_) {
+        state.orders = JSON.parse(localStorage.getItem(storageKey()) || "[]");
+      } catch {
         state.orders = [];
-        state.menuItems = [...DEFAULT_MENU];
       }
     }
 
-    function canManageConfig() {
-      return state.role === 'kitchen';
+    function saveLocalOrders() {
+      localStorage.setItem(storageKey(), JSON.stringify(state.orders));
     }
 
-    function canModifyOrder() {
-      return state.role === 'waiter';
-    }
-
-    function openAdminModal(tab = 'menu') {
-      if (!canManageConfig()) {
-        showToast('Acceso restringido: solo Cocina / Administración.', 'error');
+    async function initCloud() {
+      if (!CUSTOM_FIREBASE_CONFIG || !CUSTOM_FIREBASE_CONFIG.apiKey) {
+        state.isCloudEnabled = false;
+        loadLocalOrders();
         return;
       }
-      state.adminTab = tab;
-      state.adminModalOpen = true;
+      try {
+        const app = initializeApp(CUSTOM_FIREBASE_CONFIG);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        await signInAnonymously(auth);
+        state.isCloudEnabled = true;
+        state.cloudError = "";
+        subscribeToRoom();
+      } catch (err) {
+        console.error("Firebase init error:", err);
+        state.isCloudEnabled = false;
+        state.cloudError = err.message || "Error al conectar Firebase";
+        loadLocalOrders();
+      }
       render();
     }
 
-    function closeAdminModal() {
-      state.adminModalOpen = false;
-      render();
+    function subscribeToRoom() {
+      if (!state.isCloudEnabled || !db) return;
+      if (unsubscribeOrders) unsubscribeOrders();
+
+      const ordersRef = collection(db, "rooms", state.roomCode, "orders");
+      const q = query(ordersRef, orderBy("createdAt", "desc"));
+
+      unsubscribeOrders = onSnapshot(
+        q,
+        (snapshot) => {
+          state.orders = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+          render();
+        },
+        (err) => {
+          console.error("Firestore snapshot error:", err);
+          state.cloudError = err.message || "Sin permisos de lectura en Firestore";
+          render();
+        }
+      );
     }
 
-    function startEditingOrder(orderId) {
-      if (!canModifyOrder()) {
-        showToast('Solo el mozo puede cambiar platos o editar una comanda.', 'error');
-        return;
-      }
-      const order = state.orders.find(o => o.id === orderId);
-      if (!order || order.paid) {
-        showToast('No se puede editar un pedido pagado.', 'error');
-        return;
-      }
-      state.editingOrderId = order.id;
-      state.addingToOrderId = null;
-      state.orderType = order.isTakeaway ? 'llevar' : 'mesa';
-      state.selectedTable = order.table || 'Mesa 1';
-      state.takeawayCustomer = order.customerName || '';
-      state.cart = (order.items || []).map(item => ({
-        id: item.id,
-        name: item.name,
-        price: Number(item.price) || 0,
-        qty: Number(item.qty) || 1,
-        note: item.note || '',
-        takeaway: Boolean(item.takeaway),
-        isNew: false
-      }));
-      state.waiterTab = 'pos';
-      showToast(`Editando ${order.table}. Cambia platos y guarda.`, 'info');
-      render();
-    }
-
-    function startAddingToOrder(orderId) {
-      if (!canModifyOrder()) {
-        showToast('Solo el mozo puede agregar platos a una mesa.', 'error');
-        return;
-      }
-      const order = state.orders.find(o => o.id === orderId);
-      if (!order || order.paid) {
-        showToast('No se puede agregar a un pedido pagado.', 'error');
-        return;
-      }
-      state.addingToOrderId = order.id;
-      state.editingOrderId = null;
-      state.orderType = order.isTakeaway ? 'llevar' : 'mesa';
-      state.selectedTable = order.table || 'Mesa 1';
-      state.takeawayCustomer = order.customerName || '';
-      state.cart = [];
-      state.waiterTab = 'pos';
-      showToast(`Agregando platos extra a ${order.table}.`, 'info');
-      render();
-    }
-
-    function cancelOrderModification() {
-      state.editingOrderId = null;
-      state.addingToOrderId = null;
-      state.cart = [];
-      render();
-    }
-
-    function buildDestinationInfo() {
-      if (state.orderType === 'llevar') {
-        const cleanName = (state.takeawayCustomer || '').trim();
-        const label = cleanName || `Llevar #${state.takeawayCounter}`;
-        return {
-          isTakeaway: true,
-          customerName: cleanName,
-          tableLabel: `🛍️ Para Llevar - ${label}`,
-          badge: '🛍️ PARA LLEVAR'
-        };
-      }
-      return {
-        isTakeaway: false,
-        customerName: '',
-        tableLabel: state.selectedTable,
-        badge: '🍽️ EN MESA'
-      };
-    }
-
-    function calcOrderTotal(order) {
-      return (order.items || []).reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.qty) || 1), 0);
-    }
-
-    function submitCartOrder() {
-      if (!canModifyOrder()) {
-        showToast('Solo el mozo puede enviar o modificar comandas.', 'error');
-        return;
-      }
-      if (!state.cart.length) {
-        showToast('Agrega al menos un plato al carrito.', 'error');
-        return;
-      }
-
-      const dest = buildDestinationInfo();
-      const mappedItems = state.cart.map(item => ({
-        id: item.id,
-        name: item.name,
-        price: Number(item.price) || 0,
-        qty: Number(item.qty) || 1,
-        note: item.note || '',
-        takeaway: Boolean(dest.isTakeaway || item.takeaway),
-        isNew: Boolean(item.isNew)
-      }));
-
-      if (state.editingOrderId) {
-        const existing = state.orders.find(o => o.id === state.editingOrderId);
-        if (!existing) return;
-        existing.table = dest.tableLabel;
-        existing.customerName = dest.customerName;
-        existing.isTakeaway = dest.isTakeaway;
-        existing.items = mappedItems;
-        existing.status = 'pendiente';
-        existing.modified = true;
-        existing.modifiedAt = Date.now();
-        existing.lastStaff = state.staffName;
-        state.editingOrderId = null;
-        state.cart = [];
-        state.waiterTab = 'active';
-        saveLocalState();
-        playChime();
-        showToast('Comanda actualizada en cocina (⚠️ MODIFICADO).', 'success');
+    async function upsertOrder(order) {
+      if (state.isCloudEnabled && db) {
+        await setDoc(doc(db, "rooms", state.roomCode, "orders", order.id), order);
+      } else {
+        const idx = state.orders.findIndex((o) => o.id === order.id);
+        if (idx >= 0) state.orders[idx] = order;
+        else state.orders.unshift(order);
+        saveLocalOrders();
         render();
-        return;
       }
+    }
 
-      if (state.addingToOrderId) {
-        const existing = state.orders.find(o => o.id === state.addingToOrderId);
-        if (!existing) return;
-        const prevItems = (existing.items || []).map(i => ({ ...i, isNew: false }));
-        const extraItems = mappedItems.map(i => ({ ...i, isNew: true }));
-        existing.items = [...prevItems, ...extraItems];
-        existing.status = 'pendiente';
-        existing.hasNewItems = true;
-        existing.updatedAt = Date.now();
-        existing.lastStaff = state.staffName;
-        state.addingToOrderId = null;
-        state.cart = [];
-        state.waiterTab = 'active';
-        saveLocalState();
-        playChime();
-        showToast('Platos extra agregados a la misma mesa (🆕 NUEVO).', 'success');
+    async function patchOrder(orderId, fields) {
+      if (state.isCloudEnabled && db) {
+        await updateDoc(doc(db, "rooms", state.roomCode, "orders", orderId), fields);
+      } else {
+        const idx = state.orders.findIndex((o) => o.id === orderId);
+        if (idx >= 0) state.orders[idx] = { ...state.orders[idx], ...fields };
+        saveLocalOrders();
         render();
-        return;
       }
-
-      state.roomSettings.orderCounter = (Number(state.roomSettings.orderCounter) || 100) + 1;
-      const newOrder = {
-        id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        orderNumber: state.roomSettings.orderCounter,
-        roomCode: state.roomCode,
-        table: dest.tableLabel,
-        customerName: dest.customerName,
-        isTakeaway: dest.isTakeaway,
-        waiter: state.staffName,
-        items: mappedItems,
-        status: 'pendiente',
-        paid: false,
-        paymentMethod: null,
-        modified: false,
-        hasNewItems: false,
-        createdAt: Date.now()
-      };
-
-      if (dest.isTakeaway && !dest.customerName) {
-        state.takeawayCounter += 1;
-      }
-      state.takeawayCustomer = '';
-      state.cart = [];
-      state.orders.unshift(newOrder);
-      saveLocalState();
-      playChime();
-      state.waiterTab = 'active';
-      showToast(`Comanda enviada (${dest.badge}).`, 'success');
-      render();
     }
 
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    async function removeOrder(orderId) {
+      if (state.isCloudEnabled && db) {
+        await deleteDoc(doc(db, "rooms", state.roomCode, "orders", orderId));
+      } else {
+        state.orders = state.orders.filter((o) => o.id !== orderId);
+        saveLocalOrders();
+        render();
+      }
     }
 
-    function renderLoginModal() {
-      if (!state.showLoginModal) return '';
-      return `
-        <div class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
-          <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5">
-            <div class="text-center space-y-1">
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 text-xs font-bold uppercase tracking-wider">
-                ComandaPro KDS
-              </div>
-              <h1 class="text-2xl font-black text-white">${escapeHtml(state.restaurantName)}</h1>
-              <p class="text-xs text-slate-400">Vista previa interactiva • Modo local (localStorage)</p>
+    function formatMoney(v) {
+      return `S/ ${Number(v || 0).toFixed(2)}`;
+    }
+
+    function cartTotal(items) {
+      return items.reduce((acc, i) => acc + i.price * i.qty, 0);
+    }
+
+    function renderLogin() {
+      appEl.innerHTML = `
+        <div class="min-h-screen flex items-center justify-center p-4">
+          <div class="glass w-full max-w-md rounded-2xl p-6 shadow-2xl">
+            <div class="text-center mb-6">
+              <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 mb-2">
+                COMANDAPRO KDS
+              </span>
+              <h1 class="text-3xl font-black tracking-tight text-white">LAOCASION</h1>
+              <p class="text-xs text-slate-400 mt-1">
+                ${state.isCloudEnabled ? "☁️ Conectado a Firebase en tiempo real" : "💾 Modo local (esperando conexión Firebase)"}
+              </p>
+              ${state.cloudError ? `<p class="text-xs text-rose-400 mt-2">${state.cloudError}</p>` : ""}
             </div>
 
-            <div class="space-y-3">
+            <div class="space-y-4">
               <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1">Código de Sala</label>
-                <input id="login-room" value="${escapeHtml(state.roomCode)}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm uppercase font-semibold text-white outline-none focus:border-amber-400" />
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Código de Sala</label>
+                <input id="roomInput" type="text" value="${state.roomCode}"
+                  class="w-full rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2.5 text-sm text-white uppercase font-semibold focus:outline-none focus:border-amber-400" />
               </div>
 
               <div class="grid grid-cols-2 gap-2">
-                <button type="button" data-login-role="waiter" class="login-role-btn py-2.5 rounded-xl text-sm font-bold border transition ${state.role === 'waiter' ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'}">
-                  🍽️ Mozo / Salón
-                </button>
-                <button type="button" data-login-role="kitchen" class="login-role-btn py-2.5 rounded-xl text-sm font-bold border transition ${state.role === 'kitchen' ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'}">
-                  👨‍🍳 Cocina / Admin
-                </button>
+                <button id="roleWaiter" class="py-2.5 rounded-xl text-sm font-bold border transition ${
+                  state.role === "waiter"
+                    ? "bg-amber-500 text-slate-950 border-amber-400"
+                    : "bg-slate-900 text-slate-300 border-slate-700"
+                }">🍽️ Mozo / Salón</button>
+                <button id="roleKitchen" class="py-2.5 rounded-xl text-sm font-bold border transition ${
+                  state.role === "kitchen"
+                    ? "bg-indigo-500 text-white border-indigo-400"
+                    : "bg-slate-900 text-slate-300 border-slate-700"
+                }">👨‍🍳 Cocina / Admin</button>
               </div>
 
-              <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1">Personal (Mozo)</label>
-                <div class="flex gap-2 mb-2">
-                  ${state.staffList.map(name => `
-                    <button type="button" data-staff="${escapeHtml(name)}" class="staff-pick-btn flex-1 py-1.5 rounded-lg text-xs font-bold border transition ${state.staffName === name ? 'bg-amber-500/20 text-amber-300 border-amber-400' : 'bg-slate-800 text-slate-300 border-slate-700'}">
-                      ${escapeHtml(name)}
-                    </button>
-                  `).join('')}
+              ${state.role === "waiter" ? `
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Personal (Mozo)</label>
+                  <div class="grid grid-cols-2 gap-2 mb-2">
+                    <button id="staffRuben" class="py-2 rounded-lg text-xs font-bold border ${
+                      state.staffName === "Ruben" ? "bg-amber-500/20 text-amber-300 border-amber-400" : "bg-slate-900 text-slate-300 border-slate-700"
+                    }">Ruben</button>
+                    <button id="staffJhoan" class="py-2 rounded-lg text-xs font-bold border ${
+                      state.staffName === "Jhoan" ? "bg-amber-500/20 text-amber-300 border-amber-400" : "bg-slate-900 text-slate-300 border-slate-700"
+                    }">Jhoan</button>
+                  </div>
+                  <input id="staffInput" type="text" value="${state.staffName}"
+                    class="w-full rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400" />
                 </div>
-                <input id="login-staff" value="${escapeHtml(state.staffName)}" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-amber-400" />
-              </div>
+              ` : ""}
 
               <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1">PIN de Acceso (Mozo: ${escapeHtml(state.roomSettings.waiterPin)} / Cocina: ${escapeHtml(state.roomSettings.kitchenPin)})</label>
-                <input id="login-pin" type="password" inputmode="numeric" value="${state.role === 'kitchen' ? '2222' : '1111'}" placeholder="Ingresa PIN" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm tracking-widest text-white outline-none focus:border-amber-400" />
+                <label class="block text-xs font-semibold text-slate-300 mb-1">PIN de Acceso (Mozo: 1111 / Cocina: 2222)</label>
+                <input id="pinInput" type="password" inputmode="numeric" placeholder="••••"
+                  class="w-full rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2.5 text-sm text-white tracking-widest focus:outline-none focus:border-amber-400" />
               </div>
-            </div>
 
-            <button id="btn-enter-room" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 rounded-xl transition cursor-pointer">
-              Entrar a ${escapeHtml(state.restaurantName)}
-            </button>
+              <button id="loginBtn"
+                class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition">
+                Entrar a LAOCASION
+              </button>
+              <p id="loginErr" class="text-xs text-rose-400 text-center hidden"></p>
+            </div>
           </div>
         </div>
       `;
+
+      document.getElementById("roleWaiter").onclick = () => {
+        state.role = "waiter";
+        render();
+      };
+      document.getElementById("roleKitchen").onclick = () => {
+        state.role = "kitchen";
+        render();
+      };
+
+      const staffRuben = document.getElementById("staffRuben");
+      const staffJhoan = document.getElementById("staffJhoan");
+      if (staffRuben) staffRuben.onclick = () => { state.staffName = "Ruben"; render(); };
+      if (staffJhoan) staffJhoan.onclick = () => { state.staffName = "Jhoan"; render(); };
+
+      document.getElementById("loginBtn").onclick = () => {
+        const room = document.getElementById("roomInput").value.trim().toUpperCase() || "LAOCASION";
+        const pin = document.getElementById("pinInput").value.trim();
+        const errEl = document.getElementById("loginErr");
+
+        if (state.role === "waiter" && pin !== "1111") {
+          errEl.textContent = "PIN incorrecto para Mozo (usa 1111).";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        if (state.role === "kitchen" && pin !== "2222") {
+          errEl.textContent = "PIN incorrecto para Cocina/Admin (usa 2222).";
+          errEl.classList.remove("hidden");
+          return;
+        }
+
+        if (state.role === "waiter") {
+          const staffInput = document.getElementById("staffInput");
+          state.staffName = (staffInput?.value || "Ruben").trim();
+        } else {
+          state.staffName = "Cocina";
+        }
+
+        state.roomCode = room;
+        localStorage.setItem("laocasion_room", state.roomCode);
+        localStorage.setItem("laocasion_role", state.role);
+        localStorage.setItem("laocasion_staff", state.staffName);
+
+        state.isAuthenticated = true;
+        state.activeTab = state.role === "kitchen" ? "cocina" : "comanda";
+        if (state.isCloudEnabled) subscribeToRoom();
+        else loadLocalOrders();
+        render();
+      };
     }
 
     function renderHeader() {
-      const adminBtn = canManageConfig()
-        ? `<button id="btn-open-admin" class="bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 px-3 py-2 rounded-xl text-xs font-bold transition">⚙️ Menú / Caja</button>`
-        : '';
-
-      const staffSwitcher = state.role === 'waiter'
-        ? `<div class="hidden sm:flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1">
-             ${state.staffList.map(name => `
-               <button data-header-staff="${escapeHtml(name)}" class="header-staff-btn px-2.5 py-1 rounded-lg text-xs font-bold transition ${state.staffName === name ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}">
-                 ${escapeHtml(name)}
-               </button>
-             `).join('')}
-           </div>`
-        : '';
-
       return `
-        <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
-          <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="text-lg font-black text-white">${escapeHtml(state.restaurantName)}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${state.role === 'kitchen' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">
-                    ${state.role === 'kitchen' ? 'Cocina / Admin' : `Mozo: ${escapeHtml(state.staffName)}`}
-                  </span>
-                </div>
-                <p class="text-[11px] text-slate-400">Sala: <span class="font-semibold text-slate-200">${escapeHtml(state.roomCode)}</span> · 💾 Local</p>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-2">
-              ${staffSwitcher}
-              <button id="btn-toggle-sound" class="bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 transition">
-                ${state.soundEnabled ? '🔊 Sonido' : '🔇 Silencio'}
-              </button>
-              ${adminBtn}
-              <button id="btn-switch-role" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 transition">
-                Cambiar Rol
-              </button>
-            </div>
+        <header class="glass sticky top-0 z-20 px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
+          <div class="flex items-center gap-3">
+            <div class="font-black text-lg text-amber-400">LAOCASION</div>
+            <span class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-200 border border-slate-700">
+              Sala: ${state.roomCode}
+            </span>
+            <span class="text-xs px-2.5 py-1 rounded-full font-semibold ${
+              state.isCloudEnabled
+                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+            }">
+              ${state.isCloudEnabled ? "☁️ Firebase" : "💾 Local"}
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-300">${state.role === "kitchen" ? "👨‍🍳 Cocina/Admin" : `🍽️ ${state.staffName}`}</span>
+            <button id="logoutBtn" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+              Salir
+            </button>
           </div>
         </header>
       `;
     }
 
-    function renderOrderBadges(order) {
-      const destBadge = order.isTakeaway
-        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40">🛍️ PARA LLEVAR</span>`
-        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-500/20 text-sky-300 border border-sky-500/40">🍽️ EN MESA</span>`;
-      const modBadge = order.modified
-        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950">⚠️ MODIFICADO</span>`
-        : '';
-      const newBadge = order.hasNewItems
-        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-400 text-slate-950">🆕 NUEVO</span>`
-        : '';
-      return `<div class="flex flex-wrap items-center gap-1.5">${destBadge}${modBadge}${newBadge}</div>`;
-    }
-
-    function renderOrderCard(order, mode) {
-      const total = calcOrderTotal(order);
-      const isWaiter = state.role === 'waiter';
-
-      // Acciones EXCLUSIVAS del Mozo
-      const waiterActions = (isWaiter && !order.paid)
-        ? `
-          <div class="flex flex-wrap gap-2 mt-3">
-            <button data-edit-order="${order.id}" class="btn-edit-order bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-3 py-1.5 rounded-lg text-xs font-bold transition">
-              ✏️ Cambiar plato
-            </button>
-            <button data-add-order="${order.id}" class="btn-add-order bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-3 py-1.5 rounded-lg text-xs font-bold transition">
-              ➕ Agregar a mesa
-            </button>
-          </div>
-        `
-        : '';
-
-      const kitchenStatusControls = (mode === 'kitchen')
-        ? `
-          <div class="grid grid-cols-3 gap-1.5 mt-3">
-            <button data-status-order="${order.id}" data-status="pendiente" class="btn-status py-1.5 rounded-lg text-xs font-bold transition ${order.status === 'pendiente' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">Pendiente</button>
-            <button data-status-order="${order.id}" data-status="preparando" class="btn-status py-1.5 rounded-lg text-xs font-bold transition ${order.status === 'preparando' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">Preparando</button>
-            <button data-status-order="${order.id}" data-status="listo" class="btn-status py-1.5 rounded-lg text-xs font-bold transition ${order.status === 'listo' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">Listo</button>
-          </div>
-        `
-        : '';
-
-      const payControls = (mode === 'billing' && !order.paid)
-        ? `
-          <div class="flex gap-2 mt-3">
-            <button data-pay-order="${order.id}" data-method="Yape" class="btn-pay flex-1 bg-fuchsia-600 hover:bg-fuchsia-500 text-white py-2 rounded-xl text-xs font-black transition">Cobrar Yape</button>
-            <button data-pay-order="${order.id}" data-method="Efectivo" class="btn-pay flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-xl text-xs font-black transition">Cobrar Efectivo</button>
-          </div>
-        `
-        : '';
+    function renderTabs() {
+      const tabs = state.role === "waiter"
+        ? [
+            { id: "comanda", label: "➕ Nueva Comanda" },
+            { id: "activos", label: "📋 Pedidos Activos" }
+          ]
+        : [
+            { id: "cocina", label: "🔥 Pantalla Cocina" },
+            { id: "config", label: "⚙️ Configuración" }
+          ];
 
       return `
-        <div class="bg-slate-900 border ${order.hasNewItems || order.modified ? 'border-amber-400/60' : 'border-slate-800'} rounded-2xl p-4 shadow">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="text-xs text-slate-400 font-semibold">#${order.orderNumber || ''} · Mozo: ${escapeHtml(order.waiter || '')}</div>
-              <h3 class="text-base font-black text-white">${escapeHtml(order.table)}</h3>
-            </div>
-            <span class="px-2.5 py-1 rounded-lg text-xs font-black uppercase ${order.paid ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-amber-300'}">
-              ${order.paid ? `Pagado (${escapeHtml(order.paymentMethod || '')})` : escapeHtml(order.status)}
-            </span>
-          </div>
+        <nav class="flex gap-2 px-4 py-3 max-w-6xl mx-auto">
+          ${tabs.map((t) => `
+            <button data-tab="${t.id}" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold border transition ${
+              state.activeTab === t.id
+                ? "bg-amber-500 text-slate-950 border-amber-400"
+                : "bg-slate-900/70 text-slate-300 border-slate-800 hover:border-slate-700"
+            }">${t.label}</button>
+          `).join("")}
+        </nav>
+      `;
+    }
 
-          <div class="mt-2">${renderOrderBadges(order)}</div>
+    function renderComandaTab() {
+      const editingOrder = state.editingOrderId
+        ? state.orders.find((o) => o.id === state.editingOrderId)
+        : null;
+      const addingOrder = state.addingToOrderId
+        ? state.orders.find((o) => o.id === state.addingToOrderId)
+        : null;
 
-          <ul class="mt-3 space-y-1.5 border-t border-slate-800 pt-2.5 text-sm">
-            ${(order.items || []).map(item => `
-              <li class="flex items-start justify-between gap-2">
-                <div>
-                  <span class="font-bold text-white">${item.qty}x ${escapeHtml(item.name)}</span>
-                  ${item.takeaway ? `<span class="ml-1.5 text-[10px] font-bold text-fuchsia-300">🛍️ P/ llevar</span>` : ''}
-                  ${item.isNew ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 text-[10px] font-black">🆕 NUEVO</span>` : ''}
-                  ${item.note ? `<div class="text-xs text-amber-300">Nota: ${escapeHtml(item.note)}</div>` : ''}
+      return `
+        <div class="grid lg:grid-cols-3 gap-4 px-4 pb-8 max-w-6xl mx-auto">
+          <div class="lg:col-span-2 space-y-4">
+            ${editingOrder ? `
+              <div class="p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-200 flex items-center justify-between">
+                <span>✏️ Editando comanda de <strong>${editingOrder.target}</strong> (se marcará como <strong>⚠️ MODIFICADO</strong>)</span>
+                <button id="cancelModeBtn" class="px-2 py-1 rounded bg-slate-900 text-white">Cancelar</button>
+              </div>
+            ` : ""}
+            ${addingOrder ? `
+              <div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-200 flex items-center justify-between">
+                <span>➕ Agregando platos a <strong>${addingOrder.target}</strong> (se marcará como <strong>🆕 NUEVO</strong>)</span>
+                <button id="cancelModeBtn" class="px-2 py-1 rounded bg-slate-900 text-white">Cancelar</button>
+              </div>
+            ` : ""}
+
+            <div class="glass rounded-2xl p-4">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <button id="typeDineIn" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                  state.orderType === "En Mesa" ? "bg-amber-500 text-slate-950 border-amber-400" : "bg-slate-900 text-slate-300 border-slate-700"
+                }">🍽️ En Mesa</button>
+                <button id="typeTakeaway" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                  state.orderType === "Para Llevar" ? "bg-sky-500 text-slate-950 border-sky-400" : "bg-slate-900 text-slate-300 border-slate-700"
+                }">🥡 Para Llevar</button>
+              </div>
+
+              ${state.orderType === "En Mesa" ? `
+                <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
+                  ${state.tables.map((t) => `
+                    <button data-table="${t}" class="table-btn py-2 rounded-xl text-xs font-bold border transition ${
+                      state.selectedTable === t
+                        ? "bg-amber-500/25 text-amber-300 border-amber-400"
+                        : "bg-slate-900/80 text-slate-300 border-slate-700 hover:border-slate-600"
+                    }">${t}</button>
+                  `).join("")}
                 </div>
-                <span class="text-slate-300 font-semibold">S/ ${((Number(item.price) || 0) * (Number(item.qty) || 1)).toFixed(2)}</span>
-              </li>
-            `).join('')}
-          </ul>
+              ` : `
+                <input id="takeawayInput" type="text" value="${state.takeawayClient}" placeholder="Nombre del cliente para llevar..."
+                  class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+              `}
+            </div>
 
-          <div class="mt-3 pt-2 border-t border-slate-800 flex items-center justify-between">
-            <span class="text-xs text-slate-400">Total</span>
-            <span class="text-base font-black text-amber-400">S/ ${total.toFixed(2)}</span>
+            <div class="glass rounded-2xl p-4">
+              <h2 class="text-sm font-bold text-slate-200 mb-3">Carta</h2>
+              <div class="grid sm:grid-cols-2 gap-2">
+                ${state.menu.map((item) => `
+                  <button data-add="${item.id}" class="menu-btn flex items-center justify-between p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 transition text-left">
+                    <div>
+                      <div class="text-sm font-semibold text-white">${item.name}</div>
+                      <div class="text-xs text-slate-400">${item.category}</div>
+                    </div>
+                    <span class="text-sm font-bold text-amber-400">${formatMoney(item.price)}</span>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
           </div>
 
-          ${waiterActions}
-          ${kitchenStatusControls}
-          ${payControls}
+          <div class="glass rounded-2xl p-4 h-fit sticky top-20">
+            <h2 class="text-sm font-bold text-white mb-3">
+              ${editingOrder ? `Cambiar: ${editingOrder.target}` : addingOrder ? `Sumar a: ${addingOrder.target}` : `Comanda (${state.orderType === "En Mesa" ? state.selectedTable : (state.takeawayClient || "Para Llevar")})`}
+            </h2>
+
+            ${state.cart.length === 0
+              ? `<p class="text-xs text-slate-400 py-6 text-center">Toca los platos de la carta para agregar.</p>`
+              : `
+                <div class="space-y-2 mb-4 max-h-80 overflow-y-auto pr-1">
+                  ${state.cart.map((c, idx) => `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <div>
+                        <div class="text-xs font-bold text-white">${c.name}</div>
+                        <div class="text-[11px] text-amber-400">${formatMoney(c.price * c.qty)}</div>
+                      </div>
+                      <div class="flex items-center gap-1.5">
+                        <button data-dec="${idx}" class="dec-btn w-6 h-6 rounded bg-slate-800 text-white text-xs font-bold">-</button>
+                        <span class="text-xs font-bold w-4 text-center">${c.qty}</span>
+                        <button data-inc="${idx}" class="inc-btn w-6 h-6 rounded bg-slate-800 text-white text-xs font-bold">+</button>
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+                <div class="flex justify-between text-sm font-black border-t border-slate-800 pt-3 mb-3">
+                  <span>Total</span>
+                  <span class="text-amber-400">${formatMoney(cartTotal(state.cart))}</span>
+                </div>
+                <button id="sendOrderBtn" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm transition">
+                  ${editingOrder ? "Guardar cambio (⚠️ MODIFICADO)" : addingOrder ? "Enviar agregado (🆕 NUEVO)" : "Enviar a Cocina"}
+                </button>
+              `
+            }
+          </div>
         </div>
       `;
     }
 
-    function renderWaiterView() {
-      const categories = ['Todos', ...new Set(state.menuItems.map(m => m.category || 'General'))];
-      const filteredMenu = state.selectedCategory === 'Todos'
-        ? state.menuItems
-        : state.menuItems.filter(m => (m.category || 'General') === state.selectedCategory);
-
-      const cartTotal = state.cart.reduce((sum, i) => sum + (Number(i.price) || 0) * (Number(i.qty) || 1), 0);
-      const activeOrders = state.orders.filter(o => !o.paid);
-
-      const modeBanner = state.editingOrderId
-        ? `<div class="bg-amber-500/15 border border-amber-500/40 text-amber-200 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between">
-             <span>✏️ Editando comanda existente — al guardar se marcará ⚠️ MODIFICADO en cocina</span>
-             <button id="btn-cancel-mod" class="underline font-black">Cancelar</button>
-           </div>`
-        : state.addingToOrderId
-          ? `<div class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between">
-               <span>➕ Agregando platos extra a la misma mesa — se marcarán 🆕 NUEVO en cocina</span>
-               <button id="btn-cancel-mod" class="underline font-black">Cancelar</button>
-             </div>`
-          : '';
+    function renderOrdersList(isKitchen) {
+      const orders = state.orders;
+      if (orders.length === 0) {
+        return `<div class="px-4 pb-8 max-w-6xl mx-auto"><div class="glass rounded-2xl p-8 text-center text-sm text-slate-400">No hay pedidos registrados todavía en la sala ${state.roomCode}.</div></div>`;
+      }
 
       return `
-        <main class="max-w-7xl mx-auto p-4 space-y-4">
-          <div class="flex flex-wrap gap-2">
-            <button data-wtab="pos" class="wtab-btn px-4 py-2 rounded-xl text-xs font-black transition ${state.waiterTab === 'pos' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800'}">🛒 Tomar Comanda</button>
-            <button data-wtab="active" class="wtab-btn px-4 py-2 rounded-xl text-xs font-black transition ${state.waiterTab === 'active' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800'}">📋 Activas (${activeOrders.length})</button>
-            <button data-wtab="billing" class="wtab-btn px-4 py-2 rounded-xl text-xs font-black transition ${state.waiterTab === 'billing' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800'}">💳 Cobros</button>
-          </div>
-
-          ${modeBanner}
-
-          ${state.waiterTab === 'pos' ? `
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div class="lg:col-span-2 space-y-3">
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-3">
-                  <div class="grid grid-cols-2 gap-2">
-                    <button id="btn-mode-mesa" class="py-2.5 rounded-xl text-sm font-black border transition ${state.orderType === 'mesa' ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-800 text-slate-300 border-slate-700'}">🍽️ En Mesa</button>
-                    <button id="btn-mode-llevar" class="py-2.5 rounded-xl text-sm font-black border transition ${state.orderType === 'llevar' ? 'bg-fuchsia-500 text-white border-fuchsia-400' : 'bg-slate-800 text-slate-300 border-slate-700'}">🛍️ Para Llevar</button>
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4 px-4 pb-8 max-w-6xl mx-auto">
+          ${orders.map((o) => `
+            <div class="glass rounded-2xl p-4 flex flex-col justify-between gap-3 border ${
+              o.status === "listo" ? "border-emerald-500/40" : o.isModified ? "border-amber-400/50" : "border-slate-800"
+            }">
+              <div>
+                <div class="flex items-start justify-between gap-2 mb-2">
+                  <div>
+                    <div class="font-black text-base text-white">${o.target}</div>
+                    <div class="text-xs text-slate-400">${o.orderType} • Mozo: ${o.waiter}</div>
                   </div>
-
-                  ${state.orderType === 'mesa' ? `
-                    <div class="flex flex-wrap gap-1.5">
-                      ${state.tables.map(t => `
-                        <button data-table="${escapeHtml(t)}" class="table-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition ${state.selectedTable === t ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'}">${escapeHtml(t)}</button>
-                      `).join('')}
-                    </div>
-                  ` : `
-                    <div>
-                      <label class="block text-xs font-bold text-slate-300 mb-1">Cliente / Referencia (opcional)</label>
-                      <input id="input-takeaway-customer" value="${escapeHtml(state.takeawayCustomer)}" placeholder="Ej: Sra. María (si vacío: Llevar #${state.takeawayCounter})" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-fuchsia-400" />
-                    </div>
-                  `}
+                  <div class="flex flex-col items-end gap-1">
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                      o.status === "listo" ? "bg-emerald-500/20 text-emerald-300" : "bg-indigo-500/20 text-indigo-300"
+                    }">${o.status === "listo" ? "✅ LISTO" : "⏳ EN COCINA"}</span>
+                    ${o.isModified ? `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">⚠️ MODIFICADO</span>` : ""}
+                    ${o.hasNewItems ? `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">🆕 NUEVO</span>` : ""}
+                  </div>
                 </div>
 
-                <div class="flex flex-wrap gap-2">
-                  ${categories.map(cat => `
-                    <button data-cat="${escapeHtml(cat)}" class="cat-btn px-3 py-1.5 rounded-xl text-xs font-bold transition ${state.selectedCategory === cat ? 'bg-slate-100 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800'}">${escapeHtml(cat)}</button>
-                  `).join('')}
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  ${filteredMenu.map(item => `
-                    <button data-add-menu="${item.id}" class="add-menu-btn text-left bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-2xl p-3.5 transition">
-                      <div class="text-[11px] text-slate-400 font-semibold">${escapeHtml(item.category || 'General')}</div>
-                      <div class="text-sm font-black text-white mt-0.5">${escapeHtml(item.name)}</div>
-                      <div class="text-sm font-bold text-amber-400 mt-2">S/ ${Number(item.price).toFixed(2)}</div>
-                    </button>
-                  `).join('')}
-                </div>
+                <ul class="space-y-1.5 border-t border-slate-800 pt-2">
+                  ${(o.items || []).map((i) => `
+                    <li class="flex justify-between text-xs text-slate-200">
+                      <span><strong class="text-amber-400">${i.qty}x</strong> ${i.name} ${i.isNew ? '<span class="text-emerald-300 font-bold">(🆕)</span>' : ""}</span>
+                      <span class="text-slate-400">${formatMoney(i.price * i.qty)}</span>
+                    </li>
+                  `).join("")}
+                </ul>
               </div>
 
-              <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 h-fit space-y-3">
-                <h2 class="text-base font-black text-white">Comanda actual</h2>
-                ${state.cart.length === 0 ? `<p class="text-sm text-slate-400">Sin platos agregados.</p>` : `
-                  <div class="space-y-2 max-h-96 overflow-y-auto scrollbar-thin pr-1">
-                    ${state.cart.map((item, idx) => `
-                      <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                          <span class="text-sm font-bold text-white">${escapeHtml(item.name)}</span>
-                          <span class="text-xs font-bold text-amber-300">S/ ${(item.price * item.qty).toFixed(2)}</span>
-                        </div>
-                        <div class="flex items-center justify-between gap-2">
-                          <div class="flex items-center gap-1.5">
-                            <button data-qty-idx="${idx}" data-delta="-1" class="qty-btn w-7 h-7 rounded-lg bg-slate-800 font-black hover:bg-slate-700">-</button>
-                            <span class="text-xs font-bold px-1">${item.qty}</span>
-                            <button data-qty-idx="${idx}" data-delta="1" class="qty-btn w-7 h-7 rounded-lg bg-slate-800 font-black hover:bg-slate-700">+</button>
-                          </div>
-                          <button data-togo-idx="${idx}" class="togo-btn px-2 py-1 rounded-lg text-[11px] font-bold border transition ${item.takeaway ? 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40' : 'bg-slate-800 text-slate-400 border-slate-700'}">
-                            🛍️ P/ llevar
-                          </button>
-                        </div>
-                      </div>
-                    `).join('')}
+              <div class="border-t border-slate-800 pt-3 space-y-2">
+                <div class="flex justify-between text-sm font-bold">
+                  <span>Total</span>
+                  <span class="text-amber-400">${formatMoney(o.total || 0)}</span>
+                </div>
+
+                ${!isKitchen ? `
+                  <div class="grid grid-cols-2 gap-2">
+                    <button data-edit="${o.id}" class="edit-btn py-2 rounded-lg text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/30">
+                      ✏️ Cambiar plato
+                    </button>
+                    <button data-addto="${o.id}" class="addto-btn py-2 rounded-lg text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/30">
+                      ➕ Agregar a mesa
+                    </button>
+                  </div>
+                ` : `
+                  <div class="grid grid-cols-2 gap-2">
+                    <button data-ready="${o.id}" class="ready-btn py-2 rounded-lg text-xs font-bold ${
+                      o.status === "listo" ? "bg-slate-800 text-slate-300" : "bg-emerald-500 text-slate-950"
+                    }">${o.status === "listo" ? "Reabrir" : "Marcar Listo"}</button>
+                    <button data-del="${o.id}" class="del-btn py-2 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                      Eliminar
+                    </button>
                   </div>
                 `}
-
-                <div class="border-t border-slate-800 pt-3 flex items-center justify-between">
-                  <span class="text-sm text-slate-400">Total</span>
-                  <span class="text-lg font-black text-amber-400">S/ ${cartTotal.toFixed(2)}</span>
-                </div>
-
-                <button id="btn-send-order" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 rounded-xl transition cursor-pointer">
-                  ${state.editingOrderId ? 'Guardar Cambios en Cocina' : state.addingToOrderId ? 'Sumar a la Mesa' : 'Enviar a Cocina'}
-                </button>
               </div>
             </div>
-          ` : state.waiterTab === 'active' ? `
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              ${activeOrders.length ? activeOrders.map(o => renderOrderCard(o, 'waiter')).join('') : `<p class="text-slate-400 text-sm">No hay comandas activas.</p>`}
-            </div>
-          ` : `
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              ${activeOrders.length ? activeOrders.map(o => renderOrderCard(o, 'billing')).join('') : `<p class="text-slate-400 text-sm">No hay cuentas pendientes de cobro.</p>`}
-            </div>
-          `}
-        </main>
+          `).join("")}
+        </div>
       `;
     }
 
-    function renderKitchenView() {
-      const filters = [
-        { id: 'all', label: 'Todos' },
-        { id: 'pendiente', label: 'Pendientes' },
-        { id: 'preparando', label: 'Preparando' },
-        { id: 'listo', label: 'Listos' }
-      ];
-      const orders = state.orders.filter(o => !o.paid && (state.kitchenFilter === 'all' || o.status === state.kitchenFilter));
-
+    function renderConfigTab() {
       return `
-        <main class="max-w-7xl mx-auto p-4 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap gap-2">
-              ${filters.map(f => `
-                <button data-kfilter="${f.id}" class="kfilter-btn px-3.5 py-2 rounded-xl text-xs font-black transition ${state.kitchenFilter === f.id ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800'}">${f.label}</button>
-              `).join('')}
-            </div>
-            <div class="text-xs text-slate-400">Modo Cocina: solo preparación y estado</div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            ${orders.length ? orders.map(o => renderOrderCard(o, 'kitchen')).join('') : `<p class="text-slate-400 text-sm">Sin comandas en este filtro.</p>`}
-          </div>
-        </main>
-      `;
-    }
-
-    function renderAdminModal() {
-      if (!state.adminModalOpen || !canManageConfig()) return '';
-      const paidOrders = state.orders.filter(o => o.paid);
-      const totalSales = paidOrders.reduce((s, o) => s + calcOrderTotal(o), 0);
-      const totalExpenses = state.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-
-      return `
-        <div class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div class="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between">
-              <h2 class="text-lg font-black text-white">Gestión — ${escapeHtml(state.restaurantName)}</h2>
-              <button id="btn-close-admin" class="bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded-lg text-xs font-bold">Cerrar</button>
-            </div>
-
-            <div class="flex flex-wrap gap-2">
-              <button data-atab="menu" class="atab-btn px-3 py-1.5 rounded-xl text-xs font-bold ${state.adminTab === 'menu' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">Menú</button>
-              <button data-atab="wallet" class="atab-btn px-3 py-1.5 rounded-xl text-xs font-bold ${state.adminTab === 'wallet' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">Yape / Plin</button>
-              <button data-atab="history" class="atab-btn px-3 py-1.5 rounded-xl text-xs font-bold ${state.adminTab === 'history' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">Historial & Caja</button>
-            </div>
-
-            ${state.adminTab === 'menu' ? `
-              <div class="space-y-3">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input id="new-dish-name" placeholder="Nombre del plato" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
-                  <input id="new-dish-price" type="number" step="0.5" placeholder="Precio (S/)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
-                  <button id="btn-add-dish" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl py-2 text-sm">Agregar Plato</button>
-                </div>
-                <div class="space-y-2">
-                  ${state.menuItems.map(item => `
-                    <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm">
-                      <span>${escapeHtml(item.name)} — <strong class="text-amber-400">S/ ${Number(item.price).toFixed(2)}</strong></span>
-                      <button data-del-dish="${item.id}" class="del-dish-btn text-rose-400 text-xs font-bold hover:underline">Eliminar</button>
-                    </div>
-                  `).join('')}
-                </div>
-              </div>
-            ` : state.adminTab === 'wallet' ? `
-              <div class="space-y-3">
-                <input id="wallet-holder" value="${escapeHtml(state.roomSettings.walletHolder)}" placeholder="Titular" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
-                <input id="wallet-phone" value="${escapeHtml(state.roomSettings.walletPhone)}" placeholder="Número Yape / Plin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
-                <button id="btn-save-wallet" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-4 py-2 rounded-xl text-sm">Guardar Billetera</button>
-              </div>
-            ` : `
-              <div class="space-y-3">
-                <div class="grid grid-cols-3 gap-2 text-center">
-                  <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                    <div class="text-xs text-slate-400">Ventas</div>
-                    <div class="text-base font-black text-emerald-400">S/ ${totalSales.toFixed(2)}</div>
-                  </div>
-                  <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                    <div class="text-xs text-slate-400">Gastos</div>
-                    <div class="text-base font-black text-rose-400">S/ ${totalExpenses.toFixed(2)}</div>
-                  </div>
-                  <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                    <div class="text-xs text-slate-400">Neto</div>
-                    <div class="text-base font-black text-amber-400">S/ ${(totalSales - totalExpenses).toFixed(2)}</div>
-                  </div>
-                </div>
-                <div class="space-y-1.5">
-                  ${paidOrders.length ? paidOrders.map(o => `
-                    <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-                      <span>#${o.orderNumber} · ${escapeHtml(o.table)} (${escapeHtml(o.paymentMethod || '')})</span>
-                      <span class="font-bold text-emerald-400">S/ ${calcOrderTotal(o).toFixed(2)}</span>
-                    </div>
-                  `).join('') : `<p class="text-xs text-slate-400 text-center py-2">Aún no hay ventas cobradas.</p>`}
-                </div>
-              </div>
-            `}
+        <div class="px-4 pb-8 max-w-2xl mx-auto">
+          <div class="glass rounded-2xl p-5 space-y-3">
+            <h2 class="text-base font-black text-white">Configuración de LAOCASION (Solo Admin/Cocina)</h2>
+            <p class="text-xs text-slate-300">Mesas activas: <strong>${state.tables.length}</strong> (${state.tables[0]} — ${state.tables[state.tables.length - 1]})</p>
+            <p class="text-xs text-slate-300">Estado de nube: <strong>${state.isCloudEnabled ? "☁️ Firebase Firestore conectado (comandapro-restaurante)" : "💾 Modo local"}</strong></p>
+            <p class="text-xs text-slate-400">Personal mozo asignado: Ruben y Jhoan (PIN 1111, sin acceso a configuración).</p>
           </div>
         </div>
       `;
     }
 
     function render() {
-      const root = document.getElementById('app');
-      root.innerHTML = `
-        ${renderHeader()}
-        ${state.role === 'kitchen' ? renderKitchenView() : renderWaiterView()}
-        ${renderAdminModal()}
-        ${renderLoginModal()}
-      `;
-      bindEvents();
-    }
+      if (!state.isAuthenticated) {
+        renderLogin();
+        return;
+      }
 
-    function bindEvents() {
-      document.querySelectorAll('.login-role-btn').forEach(btn => {
-        btn.onclick = () => { state.role = btn.dataset.loginRole; render(); };
-      });
-      document.querySelectorAll('.staff-pick-btn').forEach(btn => {
-        btn.onclick = () => { state.staffName = btn.dataset.staff; render(); };
-      });
-      document.querySelectorAll('.header-staff-btn').forEach(btn => {
-        btn.onclick = () => { state.staffName = btn.dataset.headerStaff; showToast(`Mozo activo: ${state.staffName}`, 'info'); render(); };
+      let content = "";
+      if (state.activeTab === "comanda") content = renderComandaTab();
+      else if (state.activeTab === "activos") content = renderOrdersList(false);
+      else if (state.activeTab === "cocina") content = renderOrdersList(true);
+      else if (state.activeTab === "config") content = renderConfigTab();
+
+      appEl.innerHTML = `${renderHeader()}${renderTabs()}${content}`;
+
+      document.getElementById("logoutBtn").onclick = () => {
+        state.isAuthenticated = false;
+        state.cart = [];
+        state.editingOrderId = null;
+        state.addingToOrderId = null;
+        render();
+      };
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.onclick = () => {
+          state.activeTab = btn.dataset.tab;
+          render();
+        };
       });
 
-      const enterBtn = document.getElementById('btn-enter-room');
-      if (enterBtn) {
-        enterBtn.onclick = () => {
-          const roomVal = (document.getElementById('login-room')?.value || 'LAOCASION').trim().toUpperCase();
-          const staffVal = (document.getElementById('login-staff')?.value || state.staffName).trim();
-          const pinVal = (document.getElementById('login-pin')?.value || '').trim();
-          const expectedPin = state.role === 'kitchen' ? state.roomSettings.kitchenPin : state.roomSettings.waiterPin;
-          if (pinVal !== expectedPin) {
-            showToast(`PIN incorrecto para ${state.role === 'kitchen' ? 'Cocina' : 'Mozo'}.`, 'error');
-            return;
-          }
-          state.roomCode = roomVal || 'LAOCASION';
-          state.staffName = staffVal || 'Ruben';
-          state.showLoginModal = false;
-          loadLocalState();
+      const cancelModeBtn = document.getElementById("cancelModeBtn");
+      if (cancelModeBtn) {
+        cancelModeBtn.onclick = () => {
+          state.editingOrderId = null;
+          state.addingToOrderId = null;
+          state.cart = [];
           render();
         };
       }
 
-      document.getElementById('btn-switch-role')?.addEventListener('click', () => {
-        state.adminModalOpen = false;
-        state.showLoginModal = true;
-        render();
-      });
+      const typeDineIn = document.getElementById("typeDineIn");
+      const typeTakeaway = document.getElementById("typeTakeaway");
+      if (typeDineIn) typeDineIn.onclick = () => { state.orderType = "En Mesa"; render(); };
+      if (typeTakeaway) typeTakeaway.onclick = () => { state.orderType = "Para Llevar"; render(); };
 
-      document.getElementById('btn-toggle-sound')?.addEventListener('click', () => {
-        state.soundEnabled = !state.soundEnabled;
-        render();
-      });
+      const takeawayInput = document.getElementById("takeawayInput");
+      if (takeawayInput) takeawayInput.oninput = (e) => { state.takeawayClient = e.target.value; };
 
-      document.getElementById('btn-open-admin')?.addEventListener('click', () => openAdminModal('menu'));
-      document.getElementById('btn-close-admin')?.addEventListener('click', closeAdminModal);
-
-      document.querySelectorAll('.atab-btn').forEach(btn => {
-        btn.onclick = () => openAdminModal(btn.dataset.atab);
-      });
-
-      document.getElementById('btn-add-dish')?.addEventListener('click', () => {
-        const name = (document.getElementById('new-dish-name')?.value || '').trim();
-        const price = Number(document.getElementById('new-dish-price')?.value || 0);
-        if (!name || price <= 0) return showToast('Ingresa nombre y precio válido.', 'error');
-        state.menuItems.push({ id: `m_${Date.now()}`, name, price, category: 'General' });
-        saveLocalState();
-        showToast('Plato agregado al menú.', 'success');
-        render();
-      });
-
-      document.querySelectorAll('.del-dish-btn').forEach(btn => {
+      document.querySelectorAll(".table-btn").forEach((btn) => {
         btn.onclick = () => {
-          state.menuItems = state.menuItems.filter(m => m.id !== btn.dataset.delDish);
-          saveLocalState();
+          state.selectedTable = btn.dataset.table;
           render();
         };
       });
 
-      document.getElementById('btn-save-wallet')?.addEventListener('click', () => {
-        state.roomSettings.walletHolder = (document.getElementById('wallet-holder')?.value || 'LAOCASION').trim();
-        state.roomSettings.walletPhone = (document.getElementById('wallet-phone')?.value || '').trim();
-        saveLocalState();
-        showToast('Billetera guardada.', 'success');
-      });
-
-      document.querySelectorAll('.wtab-btn').forEach(btn => {
-        btn.onclick = () => { state.waiterTab = btn.dataset.wtab; render(); };
-      });
-
-      document.getElementById('btn-mode-mesa')?.addEventListener('click', () => { state.orderType = 'mesa'; render(); });
-      document.getElementById('btn-mode-llevar')?.addEventListener('click', () => { state.orderType = 'llevar'; render(); });
-
-      document.getElementById('input-takeaway-customer')?.addEventListener('input', (e) => {
-        state.takeawayCustomer = e.target.value;
-      });
-
-      document.querySelectorAll('.table-btn').forEach(btn => {
-        btn.onclick = () => { state.selectedTable = btn.dataset.table; render(); };
-      });
-
-      document.querySelectorAll('.cat-btn').forEach(btn => {
-        btn.onclick = () => { state.selectedCategory = btn.dataset.cat; render(); };
-      });
-
-      document.querySelectorAll('.add-menu-btn').forEach(btn => {
+      document.querySelectorAll(".menu-btn").forEach((btn) => {
         btn.onclick = () => {
-          const item = state.menuItems.find(m => m.id === btn.dataset.addMenu);
+          const item = state.menu.find((m) => m.id === btn.dataset.add);
           if (!item) return;
-          state.cart.push({
-            id: item.id,
-            name: item.name,
-            price: Number(item.price) || 0,
-            qty: 1,
-            note: '',
-            takeaway: state.orderType === 'llevar',
-            isNew: Boolean(state.addingToOrderId)
-          });
+          const existing = state.cart.find((c) => c.id === item.id);
+          if (existing) existing.qty += 1;
+          else state.cart.push({ ...item, qty: 1 });
           render();
         };
       });
 
-      document.querySelectorAll('.qty-btn').forEach(btn => {
+      document.querySelectorAll(".inc-btn").forEach((btn) => {
         btn.onclick = () => {
-          const idx = Number(btn.dataset.qtyIdx);
-          const delta = Number(btn.dataset.delta);
-          if (!state.cart[idx]) return;
-          state.cart[idx].qty += delta;
+          state.cart[Number(btn.dataset.inc)].qty += 1;
+          render();
+        };
+      });
+      document.querySelectorAll(".dec-btn").forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.dec);
+          state.cart[idx].qty -= 1;
           if (state.cart[idx].qty <= 0) state.cart.splice(idx, 1);
           render();
         };
       });
 
-      document.querySelectorAll('.togo-btn').forEach(btn => {
+      const sendOrderBtn = document.getElementById("sendOrderBtn");
+      if (sendOrderBtn) {
+        sendOrderBtn.onclick = async () => {
+          if (state.cart.length === 0) return;
+
+          if (state.editingOrderId) {
+            const items = state.cart.map((c) => ({ ...c }));
+            await patchOrder(state.editingOrderId, {
+              items,
+              total: cartTotal(items),
+              isModified: true,
+              status: "pendiente"
+            });
+            state.editingOrderId = null;
+            state.cart = [];
+            state.activeTab = "activos";
+            render();
+            return;
+          }
+
+          if (state.addingToOrderId) {
+            const existing = state.orders.find((o) => o.id === state.addingToOrderId);
+            if (existing) {
+              const newItems = state.cart.map((c) => ({ ...c, isNew: true }));
+              const merged = [...(existing.items || []), ...newItems];
+              await patchOrder(existing.id, {
+                items: merged,
+                total: cartTotal(merged),
+                hasNewItems: true,
+                status: "pendiente"
+              });
+            }
+            state.addingToOrderId = null;
+            state.cart = [];
+            state.activeTab = "activos";
+            render();
+            return;
+          }
+
+          const target = state.orderType === "En Mesa"
+            ? state.selectedTable
+            : `Para Llevar: ${state.takeawayClient.trim() || "Cliente"}`;
+
+          const order = {
+            id: `ord_${Date.now()}`,
+            target,
+            orderType: state.orderType,
+            waiter: state.staffName,
+            items: state.cart.map((c) => ({ ...c })),
+            total: cartTotal(state.cart),
+            status: "pendiente",
+            isModified: false,
+            hasNewItems: false,
+            createdAt: Date.now()
+          };
+
+          await upsertOrder(order);
+          state.cart = [];
+          state.takeawayClient = "";
+          state.activeTab = "activos";
+          render();
+        };
+      }
+
+      document.querySelectorAll(".edit-btn").forEach((btn) => {
         btn.onclick = () => {
-          const idx = Number(btn.dataset.togoIdx);
-          if (!state.cart[idx]) return;
-          state.cart[idx].takeaway = !state.cart[idx].takeaway;
+          const order = state.orders.find((o) => o.id === btn.dataset.edit);
+          if (!order) return;
+          state.editingOrderId = order.id;
+          state.addingToOrderId = null;
+          state.cart = (order.items || []).map((i) => ({ id: i.id, name: i.name, price: i.price, qty: i.qty, category: i.category }));
+          state.activeTab = "comanda";
           render();
         };
       });
 
-      document.getElementById('btn-send-order')?.addEventListener('click', submitCartOrder);
-      document.getElementById('btn-cancel-mod')?.addEventListener('click', cancelOrderModification);
-
-      document.querySelectorAll('.btn-edit-order').forEach(btn => {
-        btn.onclick = () => startEditingOrder(btn.dataset.editOrder);
-      });
-
-      document.querySelectorAll('.btn-add-order').forEach(btn => {
-        btn.onclick = () => startAddingToOrder(btn.dataset.addOrder);
-      });
-
-      document.querySelectorAll('.kfilter-btn').forEach(btn => {
-        btn.onclick = () => { state.kitchenFilter = btn.dataset.kfilter; render(); };
-      });
-
-      document.querySelectorAll('.btn-status').forEach(btn => {
+      document.querySelectorAll(".addto-btn").forEach((btn) => {
         btn.onclick = () => {
-          if (state.role !== 'kitchen') return;
-          const order = state.orders.find(o => o.id === btn.dataset.statusOrder);
-          if (!order) return;
-          order.status = btn.dataset.status;
-          saveLocalState();
+          state.addingToOrderId = btn.dataset.addto;
+          state.editingOrderId = null;
+          state.cart = [];
+          state.activeTab = "comanda";
           render();
         };
       });
 
-      document.querySelectorAll('.btn-pay').forEach(btn => {
-        btn.onclick = () => {
-          const order = state.orders.find(o => o.id === btn.dataset.payOrder);
+      document.querySelectorAll(".ready-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          const order = state.orders.find((o) => o.id === btn.dataset.ready);
           if (!order) return;
-          order.paid = true;
-          order.paymentMethod = btn.dataset.method;
-          order.paidAt = Date.now();
-          saveLocalState();
-          showToast(`Cobrado por ${btn.dataset.method}.`, 'success');
-          render();
+          await patchOrder(order.id, {
+            status: order.status === "listo" ? "pendiente" : "listo"
+          });
+        };
+      });
+
+      document.querySelectorAll(".del-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          await removeOrder(btn.dataset.del);
         };
       });
     }
 
-    loadLocalState();
+    initCloud();
     render();
   </script>
 </body>
